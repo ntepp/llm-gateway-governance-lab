@@ -11,7 +11,7 @@
   "accessTokenLifespan": 900,
   "ssoSessionIdleTimeout": 3600,
   "groups": [
-    { "name": "team-dev",     "attributes": { "description": ["Equipe Engineering - Copilot dev"] } },
+    { "name": "team-dev",     "attributes": { "description": ["Equipe Engineering - Codex CLI (agent de code)"] } },
     { "name": "team-rh",      "attributes": { "description": ["Equipe RH - chatbot RH (donnees sensibles)"] } },
     { "name": "team-finance", "attributes": { "description": ["Equipe Finance - reporting"] } }
   ],
@@ -120,8 +120,8 @@
       ]
     },
     {
-      "clientId": "app-copilot-dev",
-      "name": "Application - Copilot developpeurs (machine-to-machine)",
+      "clientId": "app-codex-cli",
+      "name": "Application - Codex CLI, agent de code (machine-to-machine)",
       "enabled": true,
       "protocol": "openid-connect",
       "publicClient": false,

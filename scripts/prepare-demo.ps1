@@ -38,7 +38,7 @@ Step "Remise a zero de la depense de app-reporting-finance" {
 Step "Prechauffage du modele local (local-qwen)" {
     $body = @{ model = "local-qwen"; max_tokens = 5; messages = @(@{ role = "user"; content = "ok" }) } | ConvertTo-Json -Depth 4
     $sw = [Diagnostics.Stopwatch]::StartNew()
-    Invoke-RestMethod -Method POST -Uri "$base/v1/chat/completions" -Headers @{ Authorization = "Bearer $($keys['APP_KEY_COPILOT_DEV'])" } -ContentType "application/json" -Body $body | Out-Null
+    Invoke-RestMethod -Method POST -Uri "$base/v1/chat/completions" -Headers @{ Authorization = "Bearer $($keys['APP_KEY_CHATBOT_RH'])" } -ContentType "application/json" -Body $body | Out-Null
     "($([math]::Round($sw.Elapsed.TotalSeconds,1)) s)"
 }
 Write-Host "`nPret pour la demo. Ordre conseille : smoke-test.ps1 (demos 1, 3, 5, 6), UI /ui avec alice.dev (demo 2), pii-test.ps1 (demo 4)."

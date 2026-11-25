@@ -32,11 +32,10 @@ function Test-Chat([string]$label, [string]$key, [string]$model, [string]$prompt
 }
 
 Write-Host "`n--- Accès autorisés : 3 fournisseurs + local, même API ---"
-Test-Chat "copilot-dev -> gpt-nano (OpenAI)"            $keys.APP_KEY_COPILOT_DEV "gpt-nano"
-Test-Chat "copilot-dev -> claude-haiku (Anthropic)"     $keys.APP_KEY_COPILOT_DEV "claude-haiku"
-Test-Chat "copilot-dev -> gemini-flash-lite (Google)"   $keys.APP_KEY_COPILOT_DEV "gemini-flash-lite"
-Test-Chat "copilot-dev -> local-qwen (Ollama)"          $keys.APP_KEY_COPILOT_DEV "local-qwen"
-Test-Chat "chatbot-rh  -> local-qwen"                   $keys.APP_KEY_CHATBOT_RH "local-qwen"
+Test-Chat "codex-cli  -> gpt-nano (OpenAI)"             $keys.APP_KEY_CODEX_CLI "gpt-nano"
+Test-Chat "codex-cli  -> claude-haiku (Anthropic)"      $keys.APP_KEY_CODEX_CLI "claude-haiku"
+Test-Chat "codex-cli  -> gemini-flash-lite (Google)"    $keys.APP_KEY_CODEX_CLI "gemini-flash-lite"
+Test-Chat "chatbot-rh -> local-qwen (Ollama)"           $keys.APP_KEY_CHATBOT_RH "local-qwen"
 
 Write-Host "`n--- Politiques de gouvernance (refus attendus) ---"
 Test-Chat "chatbot-rh  -> gpt-nano (cloud interdit)"    $keys.APP_KEY_CHATBOT_RH "gpt-nano"

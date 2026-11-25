@@ -10,7 +10,7 @@ $keys = @{}
 foreach ($line in Get-Content (Join-Path $root ".secrets\app-keys.env")) {
     if ($line -match '^([A-Z_]+)=(.*)$') { $keys[$matches[1]] = $matches[2] }
 }
-$key = $keys.APP_KEY_COPILOT_DEV
+$key = $keys.APP_KEY_CODEX_CLI   # équipe dev : accès cloud et local
 
 function Send([string]$label, [string]$model, [string]$prompt) {
     Write-Host "`n>> $label" -ForegroundColor Cyan

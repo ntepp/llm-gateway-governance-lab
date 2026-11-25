@@ -67,7 +67,7 @@ Arrêt : `docker compose down` · Remise à zéro complète : `docker compose do
 
 | Équipe | Modèles autorisés | Budget équipe | Applications (clé virtuelle, plafond) |
 |---|---|---|---|
-| team-dev | gpt-nano, gpt-6-luna, claude-haiku, gemini-flash-lite, local-qwen | 50 $ / 30 j | app-copilot-dev (20 $), app-codex-cli (5 $) |
+| team-dev | gpt-nano, gpt-6-luna, claude-haiku, gemini-flash-lite, local-qwen | 50 $ / 30 j | app-codex-cli, agent de code (5 $) |
 | team-rh | **local-qwen uniquement** (données sensibles) | 5 $ / 30 j | app-chatbot-rh (5 $) |
 | team-finance | gemini-flash-lite, gpt-nano | 1 $ / jour | app-reporting-finance (**0,001 $ / jour**, démo de dépassement) |
 
