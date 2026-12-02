@@ -62,10 +62,8 @@ function New-KeyValue {
     return "sk-" + ([Convert]::ToBase64String($b)).TrimEnd('=').Replace('+', 'A').Replace('/', 'B')
 }
 
+# Une application par département : Codex CLI (dev, agent de code), chatbot RH, reporting finance
 $apps = @(
-    @{ var = "APP_KEY_COPILOT_DEV"; key_alias = "app-copilot-dev"; team_id = "team-dev"
-       models = @("gpt-nano", "claude-haiku", "gemini-flash-lite", "local-qwen"); max_budget = 20; budget_duration = "30d"; rpm_limit = 60
-       metadata = @{ application = "copilot-dev"; environment = "demo" } },
     @{ var = "APP_KEY_CHATBOT_RH"; key_alias = "app-chatbot-rh"; team_id = "team-rh"
        models = @("local-qwen"); max_budget = 5; budget_duration = "30d"; rpm_limit = 20
        metadata = @{ application = "chatbot-rh"; environment = "demo" } },
@@ -73,16 +71,20 @@ $apps = @(
        models = @("gemini-flash-lite", "gpt-nano"); max_budget = 0.001; budget_duration = "1d"; rpm_limit = 10
        metadata = @{ application = "reporting-finance"; environment = "demo" } },
     @{ var = "APP_KEY_CODEX_CLI"; key_alias = "app-codex-cli"; team_id = "team-dev"
-       models = @("gpt-6-luna", "gpt-nano", "claude-haiku", "gemini-flash-lite"); max_budget = 5; budget_duration = "30d"; rpm_limit = 60
+       models = @("gpt-6-luna", "gpt-nano", "claude-haiku", "gemini-flash-lite", "local-qwen"); max_budget = 5; budget_duration = "30d"; rpm_limit = 60
        metadata = @{ application = "codex-cli"; environment = "demo"; usage = "agent de code via la gateway" } }
 )
 
 foreach ($a in $apps) {
     if ($keys.ContainsKey($a.var)) {
-        try {
-            Invoke-Admin GET "/key/info?key=$($keys[$a.var])" | Out-Null
-            Write-Host "Clé $($a.key_alias) : déjà présente"; continue
-        } catch { }
+        $present = $false
+        try { Invoke-Admin GET "/key/info?key=$($keys[$a.var])" | Out-Null; $present = $true } catch { }
+        if ($present) {
+            # clé existante : on réaligne modèles, plafond et quotas (la dépense est conservée)
+            $upd = @{} + $a; $upd.Remove("var"); $upd.Remove("team_id"); $upd.key = $keys[$a.var]
+            Invoke-Admin POST "/key/update" $upd | Out-Null
+            Write-Host "Clé $($a.key_alias) : déjà présente, paramètres réalignés"; continue
+        }
     }
     $value = New-KeyValue
     $body = @{} + $a; $body.Remove("var"); $body.key = $value
