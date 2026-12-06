@@ -67,9 +67,23 @@ Arrêt : `docker compose down` · Remise à zéro complète : `docker compose do
 
 | Équipe | Modèles autorisés | Budget équipe | Applications (clé virtuelle, plafond) |
 |---|---|---|---|
-| team-dev | gpt-nano, gpt-6-luna, claude-haiku, gemini-flash-lite, local-qwen | 50 $ / 30 j | app-codex-cli, agent de code (5 $) |
+| team-dev | gpt-nano, gpt-6-luna, claude-haiku, gemini-flash-lite, local-qwen | 50 $ / 30 j | Codex CLI : **une clé par développeur** (`codex-alice.dev`, 30 jours), budget de 10 $ par membre |
 | team-rh | **local-qwen uniquement** (données sensibles) | 5 $ / 30 j | app-chatbot-rh (5 $) |
 | team-finance | gemini-flash-lite, gpt-nano | 1 $ / jour | app-reporting-finance (**0,001 $ / jour**, démo de dépassement) |
+
+## Identité et coûts par personne
+
+Les coûts sont suivis **par personne**, pas seulement par application, selon deux modèles :
+
+| Type d'accès | Exemple | Qui tient la clé | Comment la personne est identifiée | Budget par personne |
+|---|---|---|---|---|
+| Outil dans les mains de l'utilisateur | Codex CLI | l'utilisateur | **clé personnelle**, rattachée à son identifiant Keycloak (`sub`) et à son équipe | budget de membre d'équipe, fixé par l'admin (prime sur le plafond de la clé) |
+| Application serveur | chatbot RH, reporting finance | l'application | l'application transmet l'utilisateur authentifié dans le champ `user` | budget par utilisateur final (`/customer/new`) |
+
+- Aucun humain n'utilise de clé partagée : l'ancienne clé `app-codex-cli` est désactivée par `bootstrap.ps1`.
+- Les membres de `team-dev` peuvent créer **leur** clé depuis la console (`/key/generate`, `/key/info`, `/key/list`) ; une clé pour autrui ou pour une autre équipe est refusée.
+- Règle de confiance. **Aujourd'hui** : la gateway authentifie l'application ; l'application transmet l'utilisateur qu'elle a authentifié (jamais une saisie libre). **Cible** : la gateway vérifie elle-même le jeton de l'utilisateur (authentification JWT, version Enterprise de LiteLLM).
+- Dépense par personne à tout moment : `.\scripts\spend-report.ps1`.
 
 ## Modèles
 
@@ -115,8 +129,8 @@ Constats :
 
 1. Installer Codex : `winget install OpenAI.Codex`.
 2. Copier `codex/config.example.toml` vers `%USERPROFILE%\.codex\config.toml` (et `codex/claude.config.example.toml` vers `%USERPROFILE%\.codex\claude.config.toml` pour le profil Claude).
-3. Placer la clé virtuelle `APP_KEY_CODEX_CLI` de `.secrets/app-keys.env` dans la variable d'environnement `LITELLM_CODEX_KEY`.
-4. `codex` utilise `gpt-6-luna` ; `codex --profile claude` utilise Claude Haiku. Les dépenses apparaissent sur la clé `app-codex-cli` dans la console LiteLLM.
+3. Placer **sa clé personnelle** dans la variable d'environnement `LITELLM_CODEX_KEY` : `USER_KEY_ALICE_CODEX` de `.secrets/app-keys.env` pour la démo, ou une clé créée depuis la console après connexion SSO.
+4. `codex` utilise `gpt-6-luna` ; `codex --profile claude` utilise Claude Haiku. Les dépenses sont imputées à la personne, dans son équipe (`.\scripts\spend-report.ps1`).
 
 ## Limites de LiteLLM open source rencontrées
 
@@ -131,6 +145,6 @@ docker-compose.yml        stack complète
 litellm/config.yaml       modèles, guardrails, routage, cache
 keycloak/realm-*.json     realm importé au démarrage (secrets injectés depuis .env)
 postgres/init-*.sh        une base et un compte par service
-scripts/                  setup, bootstrap, smoke-test, pii-test, prepare-demo
+scripts/                  setup, bootstrap, smoke-test, pii-test, prepare-demo, spend-report
 codex/                    exemples de configuration Codex CLI
 ```

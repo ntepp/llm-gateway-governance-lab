@@ -1,8 +1,13 @@
 ﻿<#
   Provisionne la gouvernance dans LiteLLM via son API d'admin :
     - 3 équipes (= groupes Keycloak) avec modèles autorisés, budgets, quotas
-    - 1 virtual key par application, rattachée à son équipe
-  Idempotent : ce qui existe déjà est conservé.
+    - 1 virtual key par application serveur (chatbot RH, reporting finance)
+    - identité par personne, sur deux modèles :
+        * outil dans les mains de l'utilisateur (Codex CLI) : clé PERSONNELLE,
+          rattachée à l'identifiant Keycloak de la personne, budget par membre d'équipe
+        * application serveur : l'application transmet l'utilisateur (champ "user"),
+          budget par utilisateur final
+  Idempotent : ce qui existe déjà est conservé (paramètres réalignés).
 #>
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -62,37 +67,94 @@ function New-KeyValue {
     return "sk-" + ([Convert]::ToBase64String($b)).TrimEnd('=').Replace('+', 'A').Replace('/', 'B')
 }
 
-# Une application par département : Codex CLI (dev, agent de code), chatbot RH, reporting finance
+# Applications serveur : la clé appartient à l'application, jamais à un utilisateur
 $apps = @(
     @{ var = "APP_KEY_CHATBOT_RH"; key_alias = "app-chatbot-rh"; team_id = "team-rh"
        models = @("local-qwen"); max_budget = 5; budget_duration = "30d"; rpm_limit = 20
        metadata = @{ application = "chatbot-rh"; environment = "demo" } },
     @{ var = "APP_KEY_REPORTING_FINANCE"; key_alias = "app-reporting-finance"; team_id = "team-finance"
        models = @("gemini-flash-lite", "gpt-nano"); max_budget = 0.001; budget_duration = "1d"; rpm_limit = 10
-       metadata = @{ application = "reporting-finance"; environment = "demo" } },
-    @{ var = "APP_KEY_CODEX_CLI"; key_alias = "app-codex-cli"; team_id = "team-dev"
-       models = @("gpt-6-luna", "gpt-nano", "claude-haiku", "gemini-flash-lite", "local-qwen"); max_budget = 5; budget_duration = "30d"; rpm_limit = 60
-       metadata = @{ application = "codex-cli"; environment = "demo"; usage = "agent de code via la gateway" } }
+       metadata = @{ application = "reporting-finance"; environment = "demo" } }
 )
 
-foreach ($a in $apps) {
-    if ($keys.ContainsKey($a.var)) {
-        $present = $false
-        try { Invoke-Admin GET "/key/info?key=$($keys[$a.var])" | Out-Null; $present = $true } catch { }
-        if ($present) {
-            # clé existante : on réaligne modèles, plafond et quotas (la dépense est conservée)
-            $upd = @{} + $a; $upd.Remove("var"); $upd.Remove("team_id"); $upd.key = $keys[$a.var]
+function Set-Key($spec) {
+    if ($keys.ContainsKey($spec.var)) {
+        $info = $null
+        try { $info = (Invoke-Admin GET "/key/info?key=$($keys[$spec.var])").info } catch { }
+        if ($info -and -not $info.blocked) {
+            # clé existante : on réaligne modèles, plafond et quotas (dépense et date d'expiration conservées)
+            $upd = @{} + $spec; foreach ($f in "var", "team_id", "user_id", "duration") { $upd.Remove($f) }
+            $upd.key = $keys[$spec.var]
             Invoke-Admin POST "/key/update" $upd | Out-Null
-            Write-Host "Clé $($a.key_alias) : déjà présente, paramètres réalignés"; continue
+            Write-Host "Clé $($spec.key_alias) : déjà présente, paramètres réalignés"; return
         }
     }
     $value = New-KeyValue
-    $body = @{} + $a; $body.Remove("var"); $body.key = $value
+    $body = @{} + $spec; $body.Remove("var"); $body.key = $value
     Invoke-Admin POST "/key/generate" $body | Out-Null
-    $keys[$a.var] = $value
-    Write-Host "Clé $($a.key_alias) : créée"
+    $keys[$spec.var] = $value
+    Write-Host "Clé $($spec.key_alias) : créée"
+}
+foreach ($a in $apps) { Set-Key $a }
+
+# ------------------------------------------- Identité par personne (Keycloak)
+# L'identifiant LiteLLM d'un utilisateur SSO est son "sub" Keycloak (GENERIC_USER_ID_ATTRIBUTE=sub) :
+# on le lit dans Keycloak pour que la clé personnelle et la connexion SSO désignent la même personne.
+$kcBase = "http://localhost:8080"
+$kcToken = (Invoke-RestMethod -Method POST -Uri "$kcBase/realms/master/protocol/openid-connect/token" `
+    -ContentType "application/x-www-form-urlencoded" `
+    -Body @{ grant_type = "password"; client_id = "admin-cli"; username = "admin"; password = $envVars['KEYCLOAK_ADMIN_PASSWORD'] }).access_token
+function Get-KeycloakUser([string]$username) {
+    $found = @(Invoke-RestMethod -Uri "$kcBase/admin/realms/llm-gateway/users?username=$username&exact=true" -Headers @{ Authorization = "Bearer $kcToken" })
+    if ($found.Count -ne 1) { throw "Utilisateur Keycloak introuvable : $username" }
+    return $found[0]
+}
+
+# 1) Outil dans les mains de l'utilisateur : Codex CLI -> clé personnelle
+$devs = @(
+    @{ username = "alice.dev"; team_id = "team-dev"; budget_in_team = 10; var = "USER_KEY_ALICE_CODEX" }
+)
+foreach ($d in $devs) {
+    $kc = Get-KeycloakUser $d.username
+    $exists = $false
+    try { Invoke-Admin GET "/user/info?user_id=$($kc.id)" | Out-Null; $exists = $true } catch { }
+    if (-not $exists) {
+        Invoke-Admin POST "/user/new" @{ user_id = $kc.id; user_email = $kc.email; user_role = "internal_user"; auto_create_key = $false } | Out-Null
+        Write-Host "Utilisateur $($d.username) : créé dans la gateway (id Keycloak $($kc.id))"
+    }
+    $team = Invoke-Admin GET "/team/info?team_id=$($d.team_id)"
+    $isMember = @($team.team_info.members_with_roles | Where-Object { $_.user_id -eq $kc.id }).Count -gt 0
+    if (-not $isMember) {
+        Invoke-Admin POST "/team/member_add" @{ team_id = $d.team_id; member = @{ user_id = $kc.id; role = "user" } } | Out-Null
+    }
+    # budget PAR PERSONNE dans l'équipe : fixé par l'admin, il prime sur le plafond de la clé
+    Invoke-Admin POST "/team/member_update" @{ team_id = $d.team_id; user_id = $kc.id; max_budget_in_team = $d.budget_in_team } | Out-Null
+    Write-Host "Utilisateur $($d.username) : membre de $($d.team_id), budget $($d.budget_in_team) $ dans l'équipe"
+    Set-Key @{ var = $d.var; key_alias = "codex-$($d.username)"; user_id = $kc.id; team_id = $d.team_id; duration = "30d"
+               models = @("gpt-6-luna", "gpt-nano", "claude-haiku", "gemini-flash-lite", "local-qwen"); rpm_limit = 60
+               metadata = @{ application = "codex-cli"; owner = $kc.email; environment = "demo" } }
+}
+# Les membres de team-dev peuvent créer LEURS clés depuis la console (jamais pour autrui) ; rien d'autre.
+Invoke-Admin POST "/team/permissions_update" @{ team_id = "team-dev"; team_member_permissions = @("/key/generate", "/key/info", "/key/list") } | Out-Null
+Write-Host "Équipe team-dev : libre-service des clés personnelles activé"
+
+# 2) Applications serveur : l'application transmet l'utilisateur -> budget par utilisateur final
+$endUsers = @(
+    @{ user_id = "bob.rh@example.com";        alias = "Bob (RH, via chatbot RH)";                  max_budget = 1;   budget_duration = "30d" },
+    @{ user_id = "carla.finance@example.com"; alias = "Carla (Finance, via reporting finance)";    max_budget = 0.5; budget_duration = "1d" }
+)
+foreach ($u in $endUsers) {
+    $exists = $false
+    try { Invoke-Admin GET "/customer/info?end_user_id=$($u.user_id)" | Out-Null; $exists = $true } catch { }
+    if ($exists) { Invoke-Admin POST "/customer/update" $u | Out-Null; Write-Host "Utilisateur final $($u.user_id) : budget réaligné" }
+    else { Invoke-Admin POST "/customer/new" $u | Out-Null; Write-Host "Utilisateur final $($u.user_id) : créé" }
+}
+
+# Ancienne clé partagée de Codex (versions précédentes) : désactivée, historique conservé
+if ($keys.ContainsKey("APP_KEY_CODEX_CLI")) {
+    try { Invoke-Admin POST "/key/block" @{ key = $keys["APP_KEY_CODEX_CLI"] } | Out-Null; Write-Host "Clé partagée app-codex-cli : désactivée (aucun humain n'utilise de clé partagée)" } catch { }
 }
 
 $out = ($keys.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join "`n"
-[IO.File]::WriteAllText($keysFile, "# Virtual keys LiteLLM par application (générées par bootstrap.ps1)`n$out`n", (New-Object Text.UTF8Encoding $false))
-Write-Host "Clés applicatives écrites dans .secrets/app-keys.env"
+[IO.File]::WriteAllText($keysFile, "# Virtual keys LiteLLM (générées par bootstrap.ps1) : APP_KEY_* = applications, USER_KEY_* = personnes`n$out`n", (New-Object Text.UTF8Encoding $false))
+Write-Host "Clés écrites dans .secrets/app-keys.env"

@@ -35,6 +35,12 @@ Step "Remise a zero de la depense de app-reporting-finance" {
     $info = Invoke-RestMethod -Uri "$base/key/info?key=$k" -Headers $admin
     "(depense = $($info.info.spend) USD / plafond $($info.info.max_budget) USD)"
 }
+Step "Cle personnelle d'alice (Codex CLI)" {
+    $info = (Invoke-RestMethod -Uri "$base/key/info?key=$($keys['USER_KEY_ALICE_CODEX'])" -Headers $admin).info
+    if ($info.blocked) { throw "cle bloquee" }
+    if ($info.expires -and ([datetime]$info.expires) -lt (Get-Date).AddDays(2)) { throw "expire le $($info.expires) : relancer bootstrap.ps1" }
+    "($($info.key_alias), expire le $(([string]$info.expires).Substring(0,10)))"
+}
 Step "Prechauffage du modele local (local-qwen)" {
     $body = @{ model = "local-qwen"; max_tokens = 5; messages = @(@{ role = "user"; content = "ok" }) } | ConvertTo-Json -Depth 4
     $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -42,3 +48,4 @@ Step "Prechauffage du modele local (local-qwen)" {
     "($([math]::Round($sw.Elapsed.TotalSeconds,1)) s)"
 }
 Write-Host "`nPret pour la demo. Ordre conseille : smoke-test.ps1 (demos 1, 3, 5, 6), UI /ui avec alice.dev (demo 2), pii-test.ps1 (demo 4)."
+Write-Host "Depense par personne a tout moment : .\scripts\spend-report.ps1"
