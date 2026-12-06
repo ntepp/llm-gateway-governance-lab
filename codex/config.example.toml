@@ -1,7 +1,8 @@
 # Exemple : Codex CLI branché sur la gateway LiteLLM locale.
 # À copier dans %USERPROFILE%\.codex\config.toml (Windows) ou ~/.codex/config.toml.
-# La clé est une clé VIRTUELLE LiteLLM (créée par scripts/bootstrap.ps1 : app-codex-cli),
-# à placer dans la variable d'environnement LITELLM_CODEX_KEY. Aucune clé fournisseur ici.
+# La clé est la clé VIRTUELLE PERSONNELLE du développeur (ex. codex-alice.dev, créée par
+# scripts/bootstrap.ps1 ou depuis la console après connexion SSO), à placer dans la variable
+# d'environnement LITELLM_CODEX_KEY : chaque appel est imputé à la personne. Aucune clé fournisseur ici.
 
 model = "gpt-6-luna"            # nom du modèle tel qu'exposé par la gateway
 model_provider = "litellm"
