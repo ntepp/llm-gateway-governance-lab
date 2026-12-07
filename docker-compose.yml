@@ -139,6 +139,24 @@ services:
       retries: 30
       start_period: 40s
 
+  # Application de démo « Assistant IA » (http://localhost:8501) : joue une application
+  # serveur qui détient les clés et transmet l'identité de l'utilisateur à la gateway.
+  demo-chat:
+    image: python:3.12-alpine
+    restart: unless-stopped
+    command: ["python", "/app/server.py"]
+    environment:
+      GATEWAY_URL: http://litellm:4000
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}   # lecture des dépenses par personne
+    volumes:
+      - ./chat:/app:ro
+      - ./.secrets:/secrets:ro
+    ports:
+      - "8501:8501"
+    depends_on:
+      litellm:
+        condition: service_healthy
+
 volumes:
   pg_data:
   ollama_data:

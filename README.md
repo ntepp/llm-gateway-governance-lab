@@ -39,6 +39,7 @@ demo setup        installe et démarre la stack (première fois : génère .env,
 demo prepare      remise en état avant de monter sur scène
 demo acces        Démo 1 : une API, quatre modèles
 demo sso          Démo 2 : ouvre la console, connexion SSO
+demo chat         Assistant IA visuel (http://localhost:8501) : une personne, un modèle, un message
 demo politiques   Démo 3 : refus 403 et 401
 demo pii          Démo 4 : masquage et blocage des données personnelles
 demo bascule      Démo 5 : bascule automatique (panne simulée)
@@ -92,6 +93,20 @@ Les coûts sont suivis **par personne**, pas seulement par application, selon de
 - Les membres de `team-dev` peuvent créer **leur** clé depuis la console (`/key/generate`, `/key/info`, `/key/list`) ; une clé pour autrui ou pour une autre équipe est refusée.
 - Règle de confiance. **Aujourd'hui** : la gateway authentifie l'application ; l'application transmet l'utilisateur qu'elle a authentifié (jamais une saisie libre). **Cible** : la gateway vérifie elle-même le jeton de l'utilisateur (authentification JWT, version Enterprise de LiteLLM).
 - Dépense par personne à tout moment : `demo couts`.
+
+## Assistant IA de démo (`demo chat`)
+
+Petite application web (`chat/`, service `demo-chat`, http://localhost:8501) qui rend les démos visuelles.
+Elle joue une **application serveur** : elle détient les clés, jamais le navigateur.
+
+- On choisit une personne : **Bob** (RH, via le chatbot RH : 1 modèle), **Carla** (Finance, via le reporting : 2 modèles), **Alice** (Dev, sa clé personnelle : 6 modèles).
+- La liste des modèles vient de la gateway (`/v1/models` avec la clé de la personne) ; les modèles non autorisés restent sélectionnables, marqués 🔒, pour montrer le refus **403**.
+- Chaque réponse affiche le modèle servi, la bascule éventuelle, le coût, les guardrails appliqués et la personne à qui l'appel est imputé.
+- Pour un modèle cloud, l'encadré « texte transmis au fournisseur » montre le texte après le guardrail RGPD (recalculé par `/guardrails/apply_guardrail`, mêmes règles).
+- La colonne de gauche affiche la dépense par personne, rafraîchie après chaque message.
+- Messages types : bonjour, coordonnées client (masquage), numéro de sécu (blocage 400), notation sociale (AI Act).
+
+Le budget de la clé du reporting finance est de 0,001 $ par jour (démo 6) : après `demo budget`, Carla reçoit des 422 jusqu'à `demo prepare`.
 
 ## Modèles
 

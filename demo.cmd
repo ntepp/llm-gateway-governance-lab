@@ -9,7 +9,7 @@ cd /d "%~dp0"
 set "RUN=powershell -NoProfile -ExecutionPolicy Bypass -File"
 
 if "%~1"=="" goto aide
-set "CMDS= setup start stop status logs bootstrap prepare acces sso politiques pii bascule budget couts tout aide "
+set "CMDS= setup start stop status logs bootstrap prepare acces sso chat politiques pii bascule budget couts tout aide "
 echo %CMDS% | findstr /i /c:" %~1 " >nul || goto inconnue
 goto cmd_%~1
 
@@ -48,6 +48,12 @@ goto fin
 :cmd_sso
 echo Demo 2 : connexion SSO. Utilisez une fenetre de navigation privee, compte alice.dev.
 start "" "http://localhost:4000/ui"
+goto fin
+
+:cmd_chat
+echo Assistant IA de demo : choisir Bob (RH), Carla (Finance) ou Alice (Dev), un modele, puis ecrire.
+docker compose up -d demo-chat >nul 2>&1
+start "" "http://localhost:8501"
 goto fin
 
 :cmd_politiques
@@ -89,6 +95,7 @@ echo  demo prepare      remise en etat avant de monter sur scene
 echo.
 echo  demo acces        Demo 1 : une API, quatre modeles
 echo  demo sso          Demo 2 : ouvre la console, connexion SSO
+echo  demo chat         Assistant IA visuel : une personne, un modele, un message
 echo  demo politiques   Demo 3 : refus 403 et 401
 echo  demo pii          Demo 4 : masquage et blocage des donnees personnelles
 echo  demo bascule      Demo 5 : bascule automatique (panne simulee)
