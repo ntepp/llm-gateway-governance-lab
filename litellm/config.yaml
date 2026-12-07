@@ -50,6 +50,19 @@ model_list:
     model_info:
       description: "Google Gemini 3.1 Flash-Lite - le moins cher ouvert aux nouveaux comptes (2.5 ferme)"
 
+  # --- 3. Démo 5 : panne simulée, rejouable en direct ----------------------
+  #     Même modèle OpenAI, mais avec une clé volontairement invalide : chaque
+  #     appel échoue en 401 et la gateway bascule vers Gemini (voir fallbacks).
+  #     Aucune vraie clé n'est modifiée.
+  - model_name: gpt-nano-panne
+    litellm_params:
+      model: openai/gpt-5-nano
+      api_key: "sk-demo-cle-volontairement-invalide"
+      reasoning_effort: minimal
+      guardrails: ["pii-rgpd-cloud"]
+    model_info:
+      description: "Démo 5 : clé invalide volontaire, bascule garantie vers gemini-flash-lite"
+
 litellm_settings:
   drop_params: true
   request_timeout: 60
@@ -80,6 +93,7 @@ router_settings:
     - gpt-nano: ["gemini-flash-lite", "claude-haiku"]
     - claude-haiku: ["gpt-nano"]
     - gemini-flash-lite: ["gpt-nano"]
+    - gpt-nano-panne: ["gemini-flash-lite"]   # démo 5
 
 general_settings:
   master_key: os.environ/LITELLM_MASTER_KEY

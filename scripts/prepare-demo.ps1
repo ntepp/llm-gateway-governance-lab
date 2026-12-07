@@ -47,5 +47,5 @@ Step "Prechauffage du modele local (local-qwen)" {
     Invoke-RestMethod -Method POST -Uri "$base/v1/chat/completions" -Headers @{ Authorization = "Bearer $($keys['APP_KEY_CHATBOT_RH'])" } -ContentType "application/json" -Body $body | Out-Null
     "($([math]::Round($sw.Elapsed.TotalSeconds,1)) s)"
 }
-Write-Host "`nPret pour la demo. Ordre conseille : smoke-test.ps1 (demos 1, 3, 5, 6), UI /ui avec alice.dev (demo 2), pii-test.ps1 (demo 4)."
-Write-Host "Depense par personne a tout moment : .\scripts\spend-report.ps1"
+Write-Host "`nPret pour la demo. Ordre : demo acces (1), demo sso (2), demo politiques (3), demo pii (4), demo bascule (5), demo budget (6)."
+Write-Host "Depense par personne a tout moment : demo couts"
