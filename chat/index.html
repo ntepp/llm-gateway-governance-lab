@@ -50,6 +50,21 @@
   #login { flex:1; display:grid; place-items:center; }
   #login .box { max-width:460px; text-align:center; padding:32px; line-height:1.6; }
   .hidden { display:none !important; }
+  /* attente de la réponse */
+  .pending { display:flex; align-items:center; gap:12px; white-space:normal; }
+  .typing { display:inline-flex; gap:5px; }
+  .typing i { width:8px; height:8px; border-radius:50%; background:var(--mint); animation: blink 1.2s infinite ease-in-out; }
+  .typing i:nth-child(2) { animation-delay:.2s; } .typing i:nth-child(3) { animation-delay:.4s; }
+  @keyframes blink { 0%, 80%, 100% { opacity:.25; transform:scale(.8); } 40% { opacity:1; transform:scale(1); } }
+  /* réponses mises en forme (Markdown) */
+  .md { white-space:normal; }
+  .md p { margin:0 0 10px; } .md p:last-child { margin-bottom:0; }
+  .md ul, .md ol { margin:4px 0 10px; padding-left:22px; } .md li { margin:3px 0; }
+  .md h4 { margin:12px 0 6px; font-size:16px; color:var(--mint); }
+  .md strong { color:#fff; font-weight:700; }
+  .md code { font-family:"Roboto Mono", Consolas, monospace; font-size:13px; background:var(--card2); padding:1px 6px; border-radius:5px; }
+  .md pre { background:var(--card2); border:1px solid var(--line); border-radius:8px; padding:10px 12px; overflow:auto; margin:6px 0 10px; }
+  .md pre code { padding:0; background:none; }
 </style>
 </head>
 <body>
@@ -160,21 +175,54 @@ function add(cls, html) {
   $("empty")?.remove();
   const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
   $("thread").appendChild(d); $("thread").scrollTop = $("thread").scrollHeight;
+  return d;
+}
+
+// Mise en forme Markdown minimale et sûre : le texte est échappé AVANT toute mise en forme.
+function md(src) {
+  const blocks = [];
+  let s = String(src ?? "").replace(/```[\w-]*\n?([\s\S]*?)```/g, (_, code) => {
+    blocks.push(`<pre><code>${esc(code.replace(/\n$/, ""))}</code></pre>`); return `\u0000${blocks.length - 1}\u0000`;
+  });
+  s = esc(s);
+  const inline = (t) => t.replace(/`([^`]+)`/g, "<code>$1</code>")
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^*\w])\*([^*\n]+)\*(?!\*)/g, "$1<em>$2</em>");
+  let html = "", list = null, para = [];
+  const flush = () => { if (para.length) { html += `<p>${inline(para.join("<br>"))}</p>`; para = []; } };
+  const close = () => { if (list) { html += `</${list}>`; list = null; } };
+  for (const line of s.split("\n")) {
+    let m;
+    if (/^\u0000\d+\u0000$/.test(line.trim())) { flush(); close(); html += line.trim(); continue; }
+    if ((m = line.match(/^\s*#{1,4}\s+(.*)/))) { flush(); close(); html += `<h4>${inline(m[1])}</h4>`; continue; }
+    if ((m = line.match(/^\s*[-*•]\s+(.*)/))) { flush(); if (list !== "ul") { close(); html += "<ul>"; list = "ul"; } html += `<li>${inline(m[1])}</li>`; continue; }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)/))) { flush(); if (list !== "ol") { close(); html += "<ol>"; list = "ol"; } html += `<li>${inline(m[1])}</li>`; continue; }
+    if (!line.trim()) { flush(); close(); continue; }
+    close(); para.push(line);
+  }
+  flush(); close();
+  return html.replace(/\u0000(\d+)\u0000/g, (_, i) => blocks[i]);
 }
 
 async function send() {
   const text = $("text").value.trim(); if (!text) return;
   const model = $("model").value;
   add("mine", `<div class="who">${esc(me.name)} → ${esc(model)}</div>${esc(text)}`);
-  $("text").value = ""; $("send").disabled = true;
+  $("text").value = ""; $("send").disabled = true; $("text").disabled = true;
+  // indicateur d'attente, avec le temps écoulé
+  const t0 = Date.now();
+  const wait = add("bot pending", `<span class="typing"><i></i><i></i><i></i></span>
+    <span class="who" style="margin:0">${esc(model)} répond… <span class="secs">0 s</span></span>`);
+  const timer = setInterval(() => { wait.querySelector(".secs").textContent = Math.round((Date.now() - t0) / 1000) + " s"; }, 500);
   try {
     const resp = await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ model, message: text }) });
     const r = await resp.json();
+    clearInterval(timer); wait.remove();
     if (r.status === 200) {
       const fb = r.fallbacks && r.fallbacks !== "0";
       const sent = r.sent_text ? `<div class="sent"><div class="who" style="color:var(--amber)">Texte transmis au fournisseur, après le guardrail RGPD</div>${esc(r.sent_text)}</div>` : "";
-      add("bot", `${sent}<div class="who">servi par ${esc(r.served)}</div>${esc(r.content)}
+      add("bot", `${sent}<div class="who">servi par ${esc(r.served)}</div><div class="md">${md(r.content)}</div>
         <div class="chips">
           <span class="chip ${fb ? "amber" : "mint"}">${fb ? "bascule x" + r.fallbacks + " : demandé " + esc(r.requested) : "modèle demandé"}</span>
           <span class="chip mint">coût ${usd(r.cost || 0)}</span>
@@ -188,8 +236,8 @@ async function send() {
         ${ERR[r.status] ? `<div class="who">refusé par la gateway : aucun appel au fournisseur, aucun token consommé</div>` : ""}${esc(r.error || "")}`);
       if (resp.status === 401) setTimeout(() => location.reload(), 1500);
     }
-  } catch (e) { add("err", `<div class="errtitle">Erreur réseau</div>${esc(e)}`); }
-  $("send").disabled = false;
+  } catch (e) { clearInterval(timer); wait.remove(); add("err", `<div class="errtitle">Erreur réseau</div>${esc(e)}`); }
+  $("send").disabled = false; $("text").disabled = false; $("text").focus();
   setTimeout(refreshSpend, 6000);  // la dépense est enregistrée par lots
 }
 
