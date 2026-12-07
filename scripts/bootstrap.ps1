@@ -79,7 +79,17 @@ $apps = @(
        metadata = @{ application = "chatbot-rh"; environment = "demo" } },
     @{ var = "APP_KEY_REPORTING_FINANCE"; key_alias = "app-reporting-finance"; team_id = "team-finance"
        models = @("gemini-flash-lite", "gpt-nano"); max_budget = 0.001; budget_duration = "1d"; rpm_limit = 10
-       metadata = @{ application = "reporting-finance"; environment = "demo" } }
+       metadata = @{ application = "reporting-finance"; environment = "demo" } },
+    # Assistant IA (chat/, demo chat) : une clé par équipe cliente ; l'utilisateur connecté en SSO est transmis
+    @{ var = "APP_KEY_ASSISTANT_DEV"; key_alias = "app-assistant-dev"; team_id = "team-dev"
+       models = @("gpt-nano", "gpt-6-luna", "claude-haiku", "gemini-flash-lite", "local-qwen", "gpt-nano-panne"); max_budget = 10; budget_duration = "30d"; rpm_limit = 60
+       metadata = @{ application = "assistant-ia"; environment = "demo" } },
+    @{ var = "APP_KEY_ASSISTANT_RH"; key_alias = "app-assistant-rh"; team_id = "team-rh"
+       models = @("local-qwen"); max_budget = 5; budget_duration = "30d"; rpm_limit = 30
+       metadata = @{ application = "assistant-ia"; environment = "demo" } },
+    @{ var = "APP_KEY_ASSISTANT_FINANCE"; key_alias = "app-assistant-finance"; team_id = "team-finance"
+       models = @("gemini-flash-lite", "gpt-nano"); max_budget = 1; budget_duration = "1d"; rpm_limit = 20
+       metadata = @{ application = "assistant-ia"; environment = "demo" } }
 )
 
 function Set-Key($spec) {
@@ -110,7 +120,8 @@ $kcToken = (Invoke-RestMethod -Method POST -Uri "$kcBase/realms/master/protocol/
     -ContentType "application/x-www-form-urlencoded" `
     -Body @{ grant_type = "password"; client_id = "admin-cli"; username = "admin"; password = $envVars['KEYCLOAK_ADMIN_PASSWORD'] }).access_token
 function Get-KeycloakUser([string]$username) {
-    $found = @(Invoke-RestMethod -Uri "$kcBase/admin/realms/llm-gateway/users?username=$username&exact=true" -Headers @{ Authorization = "Bearer $kcToken" })
+    $found = @(Invoke-RestMethod -Uri "$kcBase/admin/realms/llm-gateway/users?username=$username&exact=true" -Headers @{ Authorization = "Bearer $kcToken" } |
+        ForEach-Object { $_ } | Where-Object { $_.username -eq $username })
     if ($found.Count -ne 1) { throw "Utilisateur Keycloak introuvable : $username" }
     return $found[0]
 }
@@ -145,6 +156,7 @@ Write-Host "Équipe team-dev : libre-service des clés personnelles activé"
 
 # 2) Applications serveur : l'application transmet l'utilisateur -> budget par utilisateur final
 $endUsers = @(
+    @{ user_id = "alice.dev@example.com";     alias = "Alice (Dev, via l'assistant IA)";           max_budget = 2;   budget_duration = "30d" },
     @{ user_id = "bob.rh@example.com";        alias = "Bob (RH, via chatbot RH)";                  max_budget = 1;   budget_duration = "30d" },
     @{ user_id = "carla.finance@example.com"; alias = "Carla (Finance, via reporting finance)";    max_budget = 0.5; budget_duration = "1d" }
 )
@@ -154,6 +166,26 @@ foreach ($u in $endUsers) {
     if ($exists) { Invoke-Admin POST "/customer/update" $u | Out-Null; Write-Host "Utilisateur final $($u.user_id) : budget réaligné" }
     else { Invoke-Admin POST "/customer/new" $u | Out-Null; Write-Host "Utilisateur final $($u.user_id) : créé" }
 }
+
+# 3) Client Keycloak de l'assistant IA (connexion SSO de chaque utilisateur).
+#    Le realm n'est importé qu'au premier démarrage : on le crée ici s'il manque.
+$kcAdmin = @{ Authorization = "Bearer $kcToken" }
+$chatClient = @(Invoke-RestMethod -Uri "$kcBase/admin/realms/llm-gateway/clients?clientId=demo-chat" -Headers $kcAdmin |
+    ForEach-Object { $_ } | Where-Object { $_.clientId -eq "demo-chat" })
+if ($chatClient.Count -eq 0) {
+    $rep = @{
+        clientId = "demo-chat"; name = "Assistant IA (application de démo, SSO)"; enabled = $true; protocol = "openid-connect"
+        publicClient = $false; clientAuthenticatorType = "client-secret"; secret = $envVars['APP_CLIENTS_SECRET']
+        standardFlowEnabled = $true; implicitFlowEnabled = $false; directAccessGrantsEnabled = $false; serviceAccountsEnabled = $false
+        redirectUris = @("http://localhost:8501/callback"); webOrigins = @("http://localhost:8501")
+        attributes = @{ "post.logout.redirect.uris" = "http://localhost:8501/*" }
+        protocolMappers = @(@{ name = "groups"; protocol = "openid-connect"; protocolMapper = "oidc-group-membership-mapper"
+            config = @{ "full.path" = "false"; "claim.name" = "groups"; "id.token.claim" = "true"; "access.token.claim" = "true"; "userinfo.token.claim" = "true" } })
+    }
+    Invoke-RestMethod -Method POST -Uri "$kcBase/admin/realms/llm-gateway/clients" -Headers $kcAdmin -ContentType "application/json; charset=utf-8" `
+        -Body ([Text.Encoding]::UTF8.GetBytes(($rep | ConvertTo-Json -Depth 6))) | Out-Null
+    Write-Host "Client Keycloak demo-chat : créé"
+} else { Write-Host "Client Keycloak demo-chat : déjà présent" }
 
 # Ancienne clé partagée de Codex (versions précédentes) : désactivée, historique conservé
 if ($keys.ContainsKey("APP_KEY_CODEX_CLI")) {

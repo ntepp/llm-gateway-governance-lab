@@ -120,6 +120,36 @@
       ]
     },
     {
+      "clientId": "demo-chat",
+      "name": "Assistant IA (application de démo, SSO)",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "${APP_CLIENTS_SECRET}",
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "redirectUris": ["http://localhost:8501/callback"],
+      "webOrigins": ["http://localhost:8501"],
+      "attributes": { "post.logout.redirect.uris": "http://localhost:8501/*" },
+      "protocolMappers": [
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "full.path": "false",
+            "claim.name": "groups",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    },
+    {
       "clientId": "app-codex-cli",
       "name": "Application - Codex CLI, agent de code (machine-to-machine)",
       "enabled": true,

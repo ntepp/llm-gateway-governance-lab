@@ -97,17 +97,14 @@ Les coûts sont suivis **par personne**, pas seulement par application, selon de
 ## Assistant IA de démo (`demo chat`)
 
 Petite application web (`chat/`, service `demo-chat`, http://localhost:8501) qui rend les démos visuelles.
-Elle joue une **application serveur** : elle détient les clés, jamais le navigateur.
 
-- On choisit une personne : **Bob** (RH, via le chatbot RH : 1 modèle), **Carla** (Finance, via le reporting : 2 modèles), **Alice** (Dev, sa clé personnelle : 6 modèles).
-- La liste des modèles vient de la gateway (`/v1/models` avec la clé de la personne) ; les modèles non autorisés restent sélectionnables, marqués 🔒, pour montrer le refus **403**.
-- Chaque réponse affiche le modèle servi, la bascule éventuelle, le coût, les guardrails appliqués et la personne à qui l'appel est imputé.
-- Pour un modèle cloud, l'encadré « texte transmis au fournisseur » montre le texte après le guardrail RGPD (recalculé par `/guardrails/apply_guardrail`, mêmes règles).
-- La colonne de gauche affiche la dépense par personne, rafraîchie après chaque message.
+- **Chaque utilisateur se connecte** avec son compte Keycloak (SSO OIDC, client `demo-chat`) : `alice.dev`, `bob.rh`, `carla.finance`.
+- L'application est une **application serveur** : elle détient une clé par équipe cliente (`app-assistant-dev`, `-rh`, `-finance`), choisie selon le groupe Keycloak de la personne, et transmet l'utilisateur authentifié dans le champ `user`. Le navigateur ne voit jamais de clé.
+- Chacun ne voit que **ses** modèles (lus dans la gateway avec la clé de son équipe) et **sa** consommation : dépense, budget personnel, détail par canal (assistant et, pour un développeur, Codex CLI) et dernières requêtes.
+- Les modèles non autorisés restent sélectionnables, marqués 🔒, pour montrer le refus **403**.
+- Chaque réponse affiche le modèle servi, la bascule éventuelle, le coût, les guardrails appliqués et la personne imputée ; pour un modèle cloud, l'encadré « texte transmis au fournisseur » montre le texte après le guardrail RGPD (`/guardrails/apply_guardrail`, mêmes règles).
 - Messages types : bonjour, coordonnées client (masquage), numéro de sécu (blocage 400), notation sociale (AI Act).
-
-Le budget de la clé du reporting finance est de 0,001 $ par jour (démo 6) : après `demo budget`, Carla reçoit des 422 jusqu'à `demo prepare`.
-
+- Le client Keycloak est déclaré dans le realm (installation neuve) et créé par `bootstrap.ps1` sur une stack existante.
 ## Modèles
 
 | Nom gateway | Modèle fournisseur | Clé | Prix / M tokens (entrée / sortie) |
