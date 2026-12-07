@@ -35,7 +35,7 @@ function Invoke-Admin([string]$method, [string]$path, $body = $null) {
 # ------------------------------------------------------------------ Équipes
 $teams = @(
     @{ team_id = "team-dev"; team_alias = "Engineering"
-       models = @("gpt-nano", "gpt-6-luna", "claude-haiku", "gemini-flash-lite", "local-qwen")
+       models = @("gpt-nano", "gpt-6-luna", "claude-haiku", "gemini-flash-lite", "local-qwen", "gpt-nano-panne")
        max_budget = 50; budget_duration = "30d"; tpm_limit = 200000; rpm_limit = 120
        metadata = @{ cost_center = "CC-ENG-001"; owner = "alice.dev@example.com" } },
     @{ team_id = "team-rh"; team_alias = "Ressources Humaines"
@@ -51,7 +51,12 @@ $teams = @(
 foreach ($t in $teams) {
     $exists = $false
     try { Invoke-Admin GET "/team/info?team_id=$($t.team_id)" | Out-Null; $exists = $true } catch { }
-    if ($exists) { Write-Host "Équipe $($t.team_id) : déjà présente" }
+    if ($exists) {
+        # équipe existante : on réaligne modèles, budget et quotas (la dépense est conservée)
+        $upd = @{} + $t; $upd.Remove("team_alias")
+        Invoke-Admin POST "/team/update" $upd | Out-Null
+        Write-Host "Équipe $($t.team_id) : déjà présente, paramètres réalignés"
+    }
     else { Invoke-Admin POST "/team/new" $t | Out-Null; Write-Host "Équipe $($t.team_id) : créée" }
 }
 
@@ -131,7 +136,7 @@ foreach ($d in $devs) {
     Invoke-Admin POST "/team/member_update" @{ team_id = $d.team_id; user_id = $kc.id; max_budget_in_team = $d.budget_in_team } | Out-Null
     Write-Host "Utilisateur $($d.username) : membre de $($d.team_id), budget $($d.budget_in_team) $ dans l'équipe"
     Set-Key @{ var = $d.var; key_alias = "codex-$($d.username)"; user_id = $kc.id; team_id = $d.team_id; duration = "30d"
-               models = @("gpt-6-luna", "gpt-nano", "claude-haiku", "gemini-flash-lite", "local-qwen"); rpm_limit = 60
+               models = @("gpt-6-luna", "gpt-nano", "claude-haiku", "gemini-flash-lite", "local-qwen", "gpt-nano-panne"); rpm_limit = 60
                metadata = @{ application = "codex-cli"; owner = $kc.email; environment = "demo" } }
 }
 # Les membres de team-dev peuvent créer LEURS clés depuis la console (jamais pour autrui) ; rien d'autre.
