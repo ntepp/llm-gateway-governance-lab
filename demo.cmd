@@ -51,7 +51,7 @@ start "" "http://localhost:4000/ui"
 goto fin
 
 :cmd_chat
-echo Assistant IA de demo : choisir Bob (RH), Carla (Finance) ou Alice (Dev), un modele, puis ecrire.
+echo Assistant IA : connexion SSO avec alice.dev, bob.rh ou carla.finance (fenetre privee pour changer d'utilisateur).
 docker compose up -d demo-chat >nul 2>&1
 start "" "http://localhost:8501"
 goto fin

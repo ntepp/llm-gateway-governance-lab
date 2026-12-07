@@ -139,15 +139,20 @@ services:
       retries: 30
       start_period: 40s
 
-  # Application de démo « Assistant IA » (http://localhost:8501) : joue une application
-  # serveur qui détient les clés et transmet l'identité de l'utilisateur à la gateway.
+  # Application de démo « Assistant IA » (http://localhost:8501) : chaque utilisateur se
+  # connecte en SSO ; l'application détient les clés et transmet l'identité à la gateway.
   demo-chat:
     image: python:3.12-alpine
     restart: unless-stopped
     command: ["python", "/app/server.py"]
     environment:
       GATEWAY_URL: http://litellm:4000
-      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}   # lecture des dépenses par personne
+      LITELLM_MASTER_KEY: ${LITELLM_MASTER_KEY}   # lecture de la consommation de l'utilisateur connecté
+      APP_URL: http://localhost:8501
+      KEYCLOAK_PUBLIC_URL: http://localhost:8080   # navigateur
+      KEYCLOAK_INTERNAL_URL: http://keycloak:8080  # back-channel (échange du code, profil)
+      OIDC_CLIENT_ID: demo-chat
+      OIDC_CLIENT_SECRET: ${APP_CLIENTS_SECRET}
     volumes:
       - ./chat:/app:ro
       - ./.secrets:/secrets:ro
@@ -155,6 +160,8 @@ services:
       - "8501:8501"
     depends_on:
       litellm:
+        condition: service_healthy
+      keycloak:
         condition: service_healthy
 
 volumes:
