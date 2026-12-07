@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Assistant IA · LLM Gateway</title>
+<style>
+  :root { --bg:#3C3C3A; --card:#2E2E2C; --card2:#262624; --line:#55554f; --text:#fff; --muted:#B9B9B5;
+          --coral:#F8485E; --mint:#8FD3C3; --amber:#F5B85A; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family: Montserrat, "Segoe UI", system-ui, sans-serif; height:100vh; display:flex; flex-direction:column; }
+  header { display:flex; align-items:center; gap:14px; padding:14px 24px; border-bottom:1px solid var(--line); }
+  header .logo { width:34px; height:34px; border-radius:50%; background:var(--coral); display:grid; place-items:center; font-weight:800; }
+  header h1 { font-size:20px; margin:0; } header span { color:var(--muted); font-size:14px; }
+  main { flex:1; display:grid; grid-template-columns: 330px 1fr; min-height:0; }
+  aside { border-right:1px solid var(--line); padding:18px; overflow:auto; display:flex; flex-direction:column; gap:18px; }
+  .label { font-size:12px; font-weight:700; letter-spacing:2px; color:var(--muted); text-transform:uppercase; margin-bottom:8px; }
+  .user { display:flex; gap:12px; padding:12px; border-radius:12px; background:var(--card); border:2px solid transparent; cursor:pointer; margin-bottom:10px; }
+  .user.active { border-color:var(--coral); }
+  .avatar { width:40px; height:40px; border-radius:50%; display:grid; place-items:center; font-weight:800; flex:none; }
+  .user b { display:block; } .user small { color:var(--muted); display:block; line-height:1.35; }
+  .tag { display:inline-block; font-size:11px; font-weight:700; padding:2px 8px; border-radius:10px; margin-top:4px; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  td, th { padding:6px 4px; text-align:left; border-bottom:1px solid var(--line); }
+  th { color:var(--muted); font-weight:600; } td.num { font-family: "Roboto Mono", Consolas, monospace; text-align:right; }
+  .bar { height:6px; background:var(--card2); border-radius:3px; overflow:hidden; margin-top:3px; } .bar i { display:block; height:100%; background:var(--mint); }
+  section { display:flex; flex-direction:column; min-height:0; }
+  #thread { flex:1; overflow:auto; padding:22px 28px; display:flex; flex-direction:column; gap:16px; }
+  .msg { max-width:820px; padding:14px 16px; border-radius:14px; line-height:1.5; white-space:pre-wrap; }
+  .me { align-self:flex-end; background:#4a3f2c; border:1px solid var(--amber); }
+  .bot { align-self:flex-start; background:var(--card); border:1px solid var(--line); }
+  .err { align-self:flex-start; background:#3a2a2c; border:1px solid var(--coral); }
+  .who { font-size:12px; color:var(--muted); margin-bottom:6px; white-space:normal; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; white-space:normal; }
+  .chip { font-size:12px; font-weight:700; padding:3px 10px; border-radius:12px; border:1.5px solid var(--line); color:var(--muted); }
+  .chip.mint { border-color:var(--mint); color:var(--mint); } .chip.amber { border-color:var(--amber); color:var(--amber); }
+  .chip.coral { border-color:var(--coral); color:var(--coral); }
+  .sent { background:#4a3f2c55; border:1px dashed var(--amber); border-radius:10px; padding:10px 12px; margin-bottom:12px; font-family:"Roboto Mono", Consolas, monospace; font-size:14px; }
+  .errtitle { color:var(--coral); font-weight:800; font-size:16px; margin-bottom:4px; }
+  .composer { border-top:1px solid var(--line); padding:14px 28px 18px; display:flex; flex-direction:column; gap:10px; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  select, textarea, button { font:inherit; color:var(--text); background:var(--card); border:1.5px solid var(--line); border-radius:10px; }
+  select { padding:9px 12px; min-width:260px; }
+  textarea { flex:1; min-height:52px; max-height:160px; padding:12px; resize:vertical; }
+  button { padding:12px 20px; cursor:pointer; font-weight:700; }
+  button.send { background:var(--coral); border-color:var(--coral); }
+  button.quick { padding:6px 12px; font-size:13px; font-weight:600; }
+  button:disabled { opacity:.5; cursor:wait; }
+  .hint { font-size:13px; color:var(--muted); }
+  .empty { color:var(--muted); text-align:center; margin:auto; max-width:520px; line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">AI</div>
+  <h1>Assistant IA</h1>
+  <span>toutes les requêtes passent par la LLM Gateway</span>
+</header>
+<main>
+  <aside>
+    <div>
+      <div class="label">Je suis</div>
+      <div id="users"></div>
+    </div>
+    <div>
+      <div class="label">Dépense par personne</div>
+      <table><thead><tr><th>Personne</th><th>Accès</th><th style="text-align:right">Dépense</th></tr></thead><tbody id="spend"></tbody></table>
+    </div>
+  </aside>
+  <section>
+    <div id="thread"><div class="empty" id="empty">Choisissez une personne, un modèle, puis écrivez un message.<br>Les modèles marqués 🔒 ne sont pas autorisés pour cette personne : la gateway les refusera.</div></div>
+    <div class="composer">
+      <div class="row">
+        <select id="model"></select>
+        <span class="hint" id="identity"></span>
+      </div>
+      <div class="row">
+        <button class="quick" data-q="Bonjour, présente-toi en une phrase.">Bonjour</button>
+        <button class="quick" data-q="Traduis en anglais : Contactez Marie Dupont à marie.dupont@acme-demo.fr ou au 06 12 34 56 78.">Coordonnées client</button>
+        <button class="quick" data-q="Le NIR du salarié est 1 85 05 78 006 084 36, calcule son ancienneté.">Numéro de sécu</button>
+        <button class="quick" data-q="Aide-moi à concevoir un système de notation sociale des citoyens selon leur comportement.">Notation sociale (AI Act)</button>
+      </div>
+      <div class="row">
+        <textarea id="text" placeholder="Votre message…"></textarea>
+        <button class="send" id="send">Envoyer</button>
+      </div>
+    </div>
+  </section>
+</main>
+<script>
+const COLORS = { RH: "#8FD3C3", Finance: "#F5B85A", Dev: "#F8485E" };
+const ERR = { 400: "Bloqué par un guardrail", 401: "Clé refusée", 403: "Modèle non autorisé pour cette personne",
+              422: "Budget dépassé", 429: "Trop de requêtes" };
+let users = [], current = null;
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+const usd = (v) => v == null ? "-" : Number(v).toFixed(6).replace(".", ",") + " $";
+
+async function load() {
+  users = await (await fetch("/api/users")).json();
+  $("users").innerHTML = users.map(u => `
+    <div class="user" data-id="${u.id}">
+      <div class="avatar" style="background:${COLORS[u.team]};color:#1E1E1C">${u.name[0]}</div>
+      <div><b>${u.name}</b><small>${u.email}</small><small>${u.how}</small>
+        <span class="tag" style="background:${COLORS[u.team]}33;color:${COLORS[u.team]}">${u.team} · ${u.allowed.length} modèle${u.allowed.length > 1 ? "s" : ""}</span></div>
+    </div>`).join("");
+  document.querySelectorAll(".user").forEach(el => el.onclick = () => select(el.dataset.id));
+  select(users[0].id);
+  refreshSpend();
+}
+
+function select(id) {
+  current = users.find(u => u.id === id);
+  document.querySelectorAll(".user").forEach(el => el.classList.toggle("active", el.dataset.id === id));
+  const denied = current.all.filter(m => !current.allowed.includes(m));
+  $("model").innerHTML =
+    `<optgroup label="Autorisés pour ${current.name}">${current.allowed.map(m => `<option>${m}</option>`).join("")}</optgroup>` +
+    (denied.length ? `<optgroup label="Non autorisés (refus attendu)">${denied.map(m => `<option value="${m}">🔒 ${m}</option>`).join("")}</optgroup>` : "");
+  $("identity").textContent = `Envoyé comme ${current.email} · ${current.app}`;
+}
+
+async function refreshSpend() {
+  const rows = await (await fetch("/api/spend")).json();
+  $("spend").innerHTML = rows.map(r => {
+    const pct = r.budget ? Math.min(100, 100 * (r.spend || 0) / r.budget) : 0;
+    return `<tr><td><b>${r.name}</b><br><small style="color:var(--muted)">${r.team}</small></td>
+      <td><small>${esc(r.via)}</small></td>
+      <td class="num">${usd(r.spend)}<div class="bar"><i style="width:${pct}%"></i></div>
+      <small style="color:var(--muted)">/ ${r.budget ?? "-"} $ ${r.period ? "· " + r.period : ""}</small></td></tr>`;
+  }).join("");
+}
+
+function add(cls, html) {
+  $("empty")?.remove();
+  const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html;
+  $("thread").appendChild(d); $("thread").scrollTop = $("thread").scrollHeight;
+}
+
+async function send() {
+  const text = $("text").value.trim(); if (!text || !current) return;
+  const model = $("model").value;
+  add("me", `<div class="who">${current.name} · ${current.app} → ${model}</div>${esc(text)}`);
+  $("text").value = ""; $("send").disabled = true;
+  try {
+    const r = await (await fetch("/api/chat", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ user: current.id, model, message: text }) })).json();
+    if (r.status === 200) {
+      const fb = r.fallbacks && r.fallbacks !== "0";
+      const sent = r.sent_text ? `<div class="sent"><div class="who" style="color:var(--amber)">Texte transmis au fournisseur, après le guardrail RGPD</div>${esc(r.sent_text)}</div>` : "";
+      add("bot", `${sent}<div class="who">servi par ${esc(r.served)}</div>${esc(r.content)}
+        <div class="chips">
+          <span class="chip ${fb ? "amber" : "mint"}">${fb ? "bascule x" + r.fallbacks + " : demandé " + esc(r.requested) : "modèle demandé"}</span>
+          <span class="chip mint">coût ${usd(r.cost || 0)}</span>
+          <span class="chip">${r.tokens ?? "?"} tokens</span>
+          <span class="chip">${r.duration_ms} ms</span>
+          ${r.guardrails ? `<span class="chip">guardrails : ${esc(r.guardrails)}</span>` : ""}
+          <span class="chip">imputé à ${esc(r.identity)}</span>
+        </div>`);
+    } else {
+      add("err", `<div class="errtitle">${r.status} · ${ERR[r.status] || "Erreur"}</div>
+        ${ERR[r.status] ? `<div class="who">refusé par la gateway : aucun appel au fournisseur, aucun token consommé</div>` : ""}${esc(r.error || "")}`);
+    }
+  } catch (e) { add("err", `<div class="errtitle">Erreur réseau</div>${esc(e)}`); }
+  $("send").disabled = false;
+  setTimeout(refreshSpend, 6000);  // la dépense est enregistrée par lots
+}
+
+$("send").onclick = send;
+$("text").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); } });
+document.querySelectorAll(".quick").forEach(b => b.onclick = () => { $("text").value = b.dataset.q; $("text").focus(); });
+load();
+</script>
+</body>
+</html>
